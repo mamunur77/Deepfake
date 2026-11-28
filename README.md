@@ -33,7 +33,7 @@ This repository provides an end-to-end framework for detecting Deepfakes in both
 * **Explainable AI (XAI)**:
   * **Attention Rollout**: Traces multi-head self-attention flow from the `[CLS]` token across all transformer layers to input face patches.
   * **Grad-CAM**: Visualizes discriminative feature activations overlaid onto face crops.
-* **Production-Ready**: One-command launch via **Docker** & **Docker Compose**.
+* **Research Prototype**: Training, evaluation, image/video inference, and an interactive Gradio demo are included. Results are model estimates and require validation on the intended data domain.
 
 ---
 
@@ -158,7 +158,9 @@ Due to Vision Transformer memory requirements, full dataset training is optimize
 
 ---
 
-## 📊 Benchmark Results
+## 📊 Previously Reported Benchmark Results
+
+The values below are existing project results, not yet a publication-ready benchmark. The repository contains reports with differing figures; reconcile them against the exact checkpoint, dataset version, source-disjoint split, sample counts, and evaluation script before citing or presenting these numbers as final results.
 
 Evaluation on held-out test splits:
 

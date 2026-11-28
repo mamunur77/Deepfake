@@ -1,0 +1,25 @@
+.gradio-container {
+  max-width: 1160px !important;
+  margin: auto !important;
+  --body-background-fill: #faf9f5;
+  --button-primary-background-fill: #304940;
+  --button-primary-background-fill-hover: #223a32;
+  --button-primary-text-color: white;
+  --block-radius: 4px;
+  --button-large-radius: 4px;
+}
+.study-heading {
+  padding: clamp(22px, 4vw, 52px) 0 22px;
+  border-top: 4px solid #527462;
+  border-bottom: 1px solid #999b90;
+}
+.study-heading h1 {
+  margin: 0 0 8px;
+  font: normal clamp(2.2rem, 5vw, 4.4rem)/1.05 Georgia, serif;
+  letter-spacing: -.045em;
+}
+.study-heading p { margin: 0; max-width: 60ch; line-height: 1.55; }
+.gradio-container .tab-nav button { font-weight: 600; padding-inline: 16px; }
+@media (max-width: 640px) {
+  .gradio-container .tab-nav button { padding-inline: 10px; }
+}

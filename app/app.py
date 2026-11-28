@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 import io
-import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -53,7 +52,6 @@ from src.data.transforms import get_val_transforms
 from src.explain.attention_rollout import compute_attention_rollout
 from src.explain.gradcam import compute_gradcam, overlay_heatmap
 from src.models.factory import build_model
-from src.models.video_model import build_video_model
 from src.utils.config import load_config
 
 
@@ -74,70 +72,87 @@ class AppState:
     def load_active_model(
         self,
         checkpoint_path: str | Path | None = None,
-        backbone: str = "sota_vit_detector",
+        backbone: str = "dinov2_vitb14",
     ) -> tuple[nn.Module, str]:
-        """Load requested model checkpoint or initialize backbone."""
+        """Load the checkpoint that belongs to the requested architecture.
+
+        A missing trained checkpoint is an error: silently evaluating a random
+        classification head is more misleading than refusing to make a claim.
+        """
         clean_backbone = backbone.split()[0]
+        trained_runs = {
+            "dinov2_vits14": "dinov2_frozen",
+            "dinov2_vitb14": "dinov2_partial",
+            "deit_small_patch16_224": "deit_small_finetune",
+            "efficientnet_b0": "efficientnet_b0",
+        }
 
-        # 1. Resolve checkpoint path
-        cand_paths = []
         if checkpoint_path:
-            cand_paths.append(Path(checkpoint_path))
-
-        if clean_backbone == "sota_vit_detector":
-            cand_paths.append(PROJECT_ROOT / "outputs" / "sota_vit_detector" / "model")
-
-        cand_paths.extend([
-            PROJECT_ROOT / "outputs" / "sota_vit_detector" / "model",
-            PROJECT_ROOT / "outputs" / "dinov2_frozen" / "best_model.pt",
-            PROJECT_ROOT / "outputs" / "dinov2_partial" / "best_model.pt",
-            PROJECT_ROOT / "outputs" / "deit_small_finetune" / "best_model.pt",
-            PROJECT_ROOT / "outputs" / "efficientnet_b0" / "best_model.pt",
-            PROJECT_ROOT / "outputs" / "video_dinov2_cached" / "best_model.pt",
-            PROJECT_ROOT / "outputs" / "video_vit_temporal" / "best_model.pt",
-        ])
-
-        found_ckpt = None
-        for p in cand_paths:
-            if p.exists():
-                found_ckpt = p
-                break
-
-        # 2. Load associated config if available
-        if found_ckpt and (found_ckpt.parent / "config.yaml").exists():
-            cfg = load_config(found_ckpt.parent / "config.yaml")
-        elif (PROJECT_ROOT / "configs" / "app_config.yaml").exists():
-            cfg = load_config(PROJECT_ROOT / "configs" / "app_config.yaml")
+            found_ckpt = Path(checkpoint_path).expanduser().resolve()
+            if not found_ckpt.exists():
+                raise FileNotFoundError(f"Checkpoint does not exist: {found_ckpt}")
+        elif clean_backbone == "sota_vit_detector":
+            found_ckpt = PROJECT_ROOT / "outputs" / "sota_vit_detector" / "model"
         else:
-            cfg = load_config(PROJECT_ROOT / "configs" / "default.yaml")
+            run_name = trained_runs.get(clean_backbone)
+            if run_name is None:
+                raise ValueError(f"No trained checkpoint is registered for backbone '{clean_backbone}'.")
+            found_ckpt = PROJECT_ROOT / "outputs" / run_name / "best_model.pt"
+            if not found_ckpt.is_file():
+                raise FileNotFoundError(f"Trained checkpoint for {clean_backbone} not found: {found_ckpt}")
+
+        if checkpoint_path:
+            config_dir = found_ckpt.parent
+            if found_ckpt.is_dir() and (found_ckpt / "config.yaml").is_file():
+                config_dir = found_ckpt
+            cfg_path = config_dir / "config.yaml"
+            if not cfg_path.is_file():
+                raise FileNotFoundError(f"Checkpoint configuration not found: {cfg_path}")
+            cfg = load_config(cfg_path)
+            configured_backbone = getattr(cfg.model, "backbone", "")
+            if getattr(cfg.model, "type", "") == "hf_transformers" or configured_backbone == "hf_vit_base":
+                clean_backbone = "sota_vit_detector"
+                bb = "hf_vit_base"
+                model_path = found_ckpt if found_ckpt.is_dir() else PROJECT_ROOT / cfg.model.model_path
+                cfg.model.model_path = str(model_path.resolve())
+            else:
+                clean_backbone = configured_backbone
+                bb = configured_backbone
+        elif clean_backbone == "sota_vit_detector":
+            cfg_path = PROJECT_ROOT / "outputs" / "sota_vit_detector" / "config.yaml"
+            cfg = load_config(cfg_path)
+            cfg.model.model_path = str((PROJECT_ROOT / cfg.model.model_path).resolve())
+            bb = "hf_vit_base"
+        else:
+            cfg_path = found_ckpt.parent / "config.yaml"
+            if not cfg_path.is_file():
+                raise FileNotFoundError(f"Checkpoint configuration not found: {cfg_path}")
+            cfg = load_config(cfg_path)
+            bb = clean_backbone
 
         self.cfg = cfg
-        bb = clean_backbone if clean_backbone == "sota_vit_detector" else getattr(getattr(cfg, "model", None), "backbone", clean_backbone)
         model_type = getattr(getattr(cfg, "model", None), "type", "image")
 
-        print(f"[app] Loading model '{bb}' (ckpt: {found_ckpt}) on {self.device}...")
+        print(f"[app] Loading model '{bb}' (checkpoint: {found_ckpt}) on {self.device}...")
 
         if model_type == "video":
-            model = build_video_model(cfg=cfg).to(self.device)
-        else:
-            model = build_model(
-                cfg=cfg,
-                backbone=bb,
-                pretrained=True,
-                mode=getattr(getattr(cfg, "model", None), "mode", "finetune"),
-            ).to(self.device)
+            raise ValueError("Video-sequence checkpoints cannot be loaded by the frame-wise image/video demo.")
+        model = build_model(
+            cfg=cfg,
+            backbone=bb,
+            pretrained=True,
+            mode=getattr(getattr(cfg, "model", None), "mode", "finetune"),
+        ).to(self.device)
 
-        if found_ckpt and found_ckpt.is_file():
-            try:
-                state_dict = torch.load(found_ckpt, map_location=self.device)
-                model.load_state_dict(state_dict)
-                status = f"Loaded checkpoint: {found_ckpt.name} ({bb})"
-            except Exception as e:
-                status = f"Pretrained weights ({bb}) [Checkpoint load notice: {e}]"
-        elif found_ckpt and found_ckpt.is_dir():
-            status = f"Loaded SOTA ViT Pretrained Weights ({bb})"
+        if clean_backbone == "sota_vit_detector":
+            # Hugging Face loads the model weights directly from this local directory.
+            if not (Path(cfg.model.model_path) / "model.safetensors").is_file() and not (Path(cfg.model.model_path) / "pytorch_model.bin").is_file():
+                raise FileNotFoundError(f"Pretrained model weights not found in {cfg.model.model_path}")
+            status = f"Loaded pretrained HF detector ({cfg.experiment.model_id})"
         else:
-            status = f"Pretrained base weights ({bb}) [No fine-tuned checkpoint found]"
+            state_dict = torch.load(found_ckpt, map_location=self.device)
+            model.load_state_dict(state_dict, strict=True)
+            status = f"Loaded fine-tuned checkpoint: {found_ckpt.parent.name}/{found_ckpt.name} ({bb})"
 
         model.eval()
         self.current_model = model
@@ -152,6 +167,17 @@ app_state = AppState(device="cpu")
 # ═════════════════════════════════════════════════════════════════
 #  Inference Pipeline: Single Image
 # ═════════════════════════════════════════════════════════════════
+
+def result_summary(score: float, threshold: float, coverage: str) -> str:
+    finding = "Flagged for review" if score >= threshold else "Below review threshold"
+    return (
+        "<section style='padding:18px 22px;background:#f6f3eb;color:#272923;"
+        "border-left:4px solid #94603b'>"
+        f"<strong style='font-size:1.35rem'>{finding}</strong><br>"
+        f"Manipulation score <b>{score:.4f}</b> · Threshold {threshold:.2f}<br>"
+        f"{coverage}</section>"
+    )
+
 
 def predict_single_image(
     input_image: Image.Image | np.ndarray | None,
@@ -181,7 +207,7 @@ def predict_single_image(
     else:
         img_pil = input_image.convert("RGB")
 
-    # 1. MTCNN Face Detection or Direct Full-Frame
+    # 1. Face detection. A failed detection is not a valid face-classification result.
     face_crop = None
     if auto_crop:
         try:
@@ -194,8 +220,17 @@ def predict_single_image(
         except Exception:
             face_crop = None
 
-    # Fallback to direct resize if MTCNN didn't detect a face or auto_crop is False
-    if face_crop is None:
+        if face_crop is None:
+            message = (
+                "<div style='padding:16px;background:#fff7ed;border:1px solid #fdba74;"
+                "border-radius:10px;color:#9a3412'><b>No Face Detected</b><br>"
+                "The image could not be analyzed as a face. Try a clearer, front-facing image, "
+                "or turn off automatic face cropping to analyze the full image.</div>"
+            )
+            return message, None, None, None, None
+
+    # Full-image analysis is allowed only when the user explicitly disables face cropping.
+    if not auto_crop:
         face_crop = img_pil.resize((224, 224), Image.LANCZOS)
 
     # 2. Preprocess
@@ -212,8 +247,6 @@ def predict_single_image(
         prob_fake = float(torch.sigmoid(logits).item())
         prob_real = 1.0 - prob_fake
 
-    is_fake = prob_fake >= threshold
-    confidence = (prob_fake if is_fake else prob_real) * 100.0
 
     # 4. Grad-CAM
     cam_mask = compute_gradcam(
@@ -235,31 +268,11 @@ def predict_single_image(
             rollout_overlay_rgb = overlay_heatmap(face_rgb, rollout_mask, alpha=0.5, colormap=cv2.COLORMAP_VIRIDIS)
             rollout_overlay_pil = Image.fromarray(rollout_overlay_rgb)
         except Exception:
-            rollout_overlay_pil = cam_overlay_pil
+            rollout_overlay_pil = None
     else:
-        rollout_overlay_pil = cam_overlay_pil
+        rollout_overlay_pil = None
 
-    # 6. Badge Output
-    if is_fake:
-        verdict_color = "#e53e3e"
-        bg_color = "#fff5f5"
-        border_color = "#feb2b2"
-        badge_text = "FAKE / DEEPFAKE DETECTED"
-    else:
-        verdict_color = "#38a169"
-        bg_color = "#f0fff4"
-        border_color = "#9ae6b4"
-        badge_text = "REAL / AUTHENTIC FACE"
-
-    verdict_html = (
-        f"<div style='padding: 16px; background: {bg_color}; border: 2px solid {border_color}; border-radius: 10px;'>"
-        f"<div style='font-size: 1.25rem; font-weight: 800; color: {verdict_color}; margin-bottom: 4px;'>{badge_text}</div>"
-        f"<div style='font-size: 1rem; color: #2d3748;'>"
-        f"Confidence: <b>{confidence:.1f}%</b> | "
-        f"P(Fake): <code style='background: #edf2f7; padding: 2px 6px; border-radius: 4px;'>{prob_fake:.4f}</code> | "
-        f"P(Real): <code style='background: #edf2f7; padding: 2px 6px; border-radius: 4px;'>{prob_real:.4f}</code>"
-        f"</div></div>"
-    )
+    verdict_html = result_summary(prob_fake, threshold, "Detected face crop" if auto_crop else "Full image")
 
     label_dict = {"Real": prob_real, "Fake": prob_fake}
     return verdict_html, label_dict, face_crop, cam_overlay_pil, rollout_overlay_pil
@@ -277,28 +290,16 @@ def plot_video_scores(
     """Generate high-contrast publication quality line plot of per-frame scores."""
     fig, ax = plt.subplots(figsize=(8, 3.2), dpi=200)
 
-    x = np.arange(1, len(probabilities) + 1)
-    y = np.array(probabilities)
-
-    # Gradient fill between threshold and curve
-    ax.axhline(threshold, color="#e53e3e", linestyle="--", linewidth=1.5, label=f"Decision Threshold ({threshold})")
-    ax.fill_between(x, threshold, y, where=(y >= threshold), color="#e53e3e", alpha=0.2, interpolate=True)
-    ax.fill_between(x, 0.0, y, where=(y < threshold), color="#38a169", alpha=0.15, interpolate=True)
-
-    # Line plot with markers
-    ax.plot(x, y, color="#3182ce", linewidth=2.0, marker="o", markersize=6, label="P(Fake)")
-
-    # Color specific markers
-    for xi, yi in zip(x, y):
-        color = "#e53e3e" if yi >= threshold else "#38a169"
-        ax.plot(xi, yi, marker="o", color=color, markersize=7)
+    x = np.asarray(frame_indices)
+    ax.axhline(threshold, color="#94603b", linestyle="--", label=f"Review threshold ({threshold:.2f})")
+    ax.scatter(x, probabilities, color="#294d50", label="Scored face", zorder=3)
 
     ax.set_ylim(-0.05, 1.05)
-    ax.set_xlim(0.5, len(probabilities) + 0.5)
-    ax.set_xticks(x)
-    ax.set_xlabel("Sampled Video Frame (Uniform 16-frame grid)", fontsize=9, fontweight="bold")
+    ax.set_xlim(min(x) - 0.5, max(x) + 0.5)
+    ax.set_xticks(x[::max(1, (len(x) + 7) // 8)])
+    ax.set_xlabel("Frame number in source video", fontsize=9, fontweight="bold")
     ax.set_ylabel("P(Fake)", fontsize=9, fontweight="bold")
-    ax.set_title("Temporal Deepfake Probability Trajectory", fontsize=11, fontweight="bold", pad=8)
+    ax.set_title("Manipulation scores for detected faces", fontsize=11, fontweight="bold", pad=8)
     ax.grid(True, linestyle=":", alpha=0.6)
     ax.legend(loc="upper right", frameon=True, fontsize=8)
 
@@ -382,8 +383,6 @@ def predict_video(
     # Video-level aggregation: Mean of valid frames
     agg_fake_prob = float(np.mean(frame_probabilities))
     agg_real_prob = 1.0 - agg_fake_prob
-    is_fake = agg_fake_prob >= threshold
-    confidence = (agg_fake_prob if is_fake else agg_real_prob) * 100.0
 
     # Generate temporal trajectory plot
     plot_img = plot_video_scores(valid_frame_indices, frame_probabilities, threshold=threshold)
@@ -402,26 +401,10 @@ def predict_video(
     cam_overlay_rgb = overlay_heatmap(np.array(suspicious_face), cam_mask, alpha=0.5, colormap=cv2.COLORMAP_JET)
     cam_overlay_pil = Image.fromarray(cam_overlay_rgb)
 
-    # HTML Verdict
-    if is_fake:
-        verdict_color = "#e53e3e"
-        bg_color = "#fff5f5"
-        border_color = "#feb2b2"
-        badge_text = "VIDEO VERDICT: DEEPFAKE DETECTED"
-    else:
-        verdict_color = "#38a169"
-        bg_color = "#f0fff4"
-        border_color = "#9ae6b4"
-        badge_text = "VIDEO VERDICT: AUTHENTIC / REAL"
-
-    verdict_html = (
-        f"<div style='padding: 16px; background: {bg_color}; border: 2px solid {border_color}; border-radius: 10px;'>"
-        f"<div style='font-size: 1.25rem; font-weight: 800; color: {verdict_color}; margin-bottom: 4px;'>{badge_text}</div>"
-        f"<div style='font-size: 1rem; color: #2d3748;'>"
-        f"Video Confidence: <b>{confidence:.1f}%</b> | "
-        f"Mean P(Fake): <code style='background: #edf2f7; padding: 2px 6px; border-radius: 4px;'>{agg_fake_prob:.4f}</code> | "
-        f"Analyzed: <b>{len(frame_probabilities)}/{len(frames)}</b> frames with detected faces"
-        f"</div></div>"
+    verdict_html = result_summary(
+        agg_fake_prob, threshold,
+        f"Faces scored in {len(frame_probabilities)} of {len(frames)} decoded samples. "
+        f"Highest scoring source frame: {valid_frame_indices[suspicious_idx]}.",
     )
 
     label_dict = {"Real": agg_real_prob, "Fake": agg_fake_prob}
@@ -432,52 +415,90 @@ def predict_video(
 #  Gradio UI Assembly
 # ═════════════════════════════════════════════════════════════════
 
+REVIEW_CSS = Path(__file__).with_name("review.css").read_text(encoding="utf-8")
+
+
 def build_gradio_app() -> gr.Blocks:
     """Build modern, publication-ready multi-tab Gradio app."""
-    theme = gr.themes.Soft(
-        primary_hue="indigo",
-        secondary_hue="slate",
-        neutral_hue="slate",
-    )
-
-    custom_css = """
-    .gradio-container { max-width: 1200px !important; margin: auto !important; }
-    .header-box { text-align: center; padding: 20px; background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); color: white; border-radius: 12px; margin-bottom: 20px; }
-    .header-box p { font-size: 0.95rem; color: #94a3b8; margin: 0; }
-    .tab-nav button { font-weight: 600; font-size: 1.05rem; }
-    """
-
     gradio_major = int(gr.__version__.split(".")[0]) if hasattr(gr, "__version__") else 4
-    blocks_kwargs: dict[str, Any] = {"title": "Deepfake ViT & DINOv2 Detector"}
+    blocks_kwargs: dict[str, Any] = {"title": "Facial manipulation study"}
     if gradio_major < 6:
-        blocks_kwargs["theme"] = theme
-        blocks_kwargs["css"] = custom_css
+        blocks_kwargs["theme"] = gr.themes.Base(primary_hue="stone", neutral_hue="stone")
+        blocks_kwargs["css"] = REVIEW_CSS
 
     with gr.Blocks(**blocks_kwargs) as demo:
         # Header banner
         gr.HTML(
             """
-            <div class="header-box">
-                <h1>🛡️ Deepfake Detection with Vision Transformers</h1>
-                <p>Comparative Study of Supervised (ViT-B, DeiT-S) and Self-Supervised (DINOv2) Pretraining with Grad-CAM & Attention Rollout Explainability</p>
-            </div>
+            <header class="study-heading">
+                <h1>Facial manipulation study</h1>
+                <p>Inspect a face, review its score, and compare the regions highlighted by the model.</p>
+            </header>
             """
         )
 
+        # ── TAB 1: Single Image Inference ─────────────────────────
+        with gr.Tab("Image"):
+            with gr.Row():
+                with gr.Column(scale=5):
+                    image_input = gr.Image(
+                        label="Source photograph", height=320,
+                        type="pil",
+                        sources=["upload", "clipboard", "webcam"],
+                    )
+                    with gr.Accordion("Crop settings", open=False):
+                        image_autocrop_cb = gr.Checkbox(label="Auto-Crop Face (MTCNN)", value=True)
+                        image_margin_slider = gr.Slider(minimum=20, maximum=100, value=70, step=5, label="Head Context Margin (%)")
+                    image_analyze_btn = gr.Button("Analyze image", variant="primary", size="lg")
+
+                with gr.Column(scale=7):
+                    image_verdict_box = gr.HTML(label="Verdict")
+                    with gr.Accordion("Class scores", open=False):
+                        image_label_output = gr.Label(show_label=False, num_top_classes=2)
+
+                    with gr.Tab("Face crop"):
+                        image_crop_output = gr.Image(label="Model input · 224 × 224", type="pil")
+                    with gr.Tab("Grad-CAM"):
+                        image_cam_output = gr.Image(label="Grad-CAM Heatmap Overlay", type="pil")
+                    with gr.Tab("Attention"):
+                        image_rollout_output = gr.Image(label="Attention rollout (when available)", type="pil")
+
+        # ── TAB 2: Video Detection ────────────────────────────────
+        with gr.Tab("Video"):
+            with gr.Row():
+                with gr.Column(scale=5):
+                    video_input = gr.Video(label="Source video", height=320)
+                    video_frames_slider = gr.Slider(
+                        minimum=8,
+                        maximum=32,
+                        value=16,
+                        step=4,
+                        label="Sampled Frames (Uniform Temporal Grid)",
+                    )
+                    video_analyze_btn = gr.Button("Analyze sampled frames", variant="primary", size="lg")
+
+                with gr.Column(scale=7):
+                    video_verdict_box = gr.HTML(label="Video Verdict")
+                    video_label_output = gr.Label(label="Mean class scores", num_top_classes=2)
+                    video_plot_output = gr.Image(label="Score by source frame", type="pil")
+
+                    with gr.Row():
+                        video_suspicious_face = gr.Image(label="Highest scoring face", type="pil")
+                        video_suspicious_cam = gr.Image(label="Grad-CAM for selected frame", type="pil")
+
         # Model Status Bar & Sensitivity Settings
-        with gr.Accordion("⚙️ Model Architecture & Sensitivity Threshold", open=True):
+        with gr.Accordion("Model and review threshold", open=False):
             with gr.Row():
                 model_dropdown = gr.Dropdown(
                     label="Backbone Architecture",
                     choices=[
-                        "sota_vit_detector (Recommended SOTA)",
+                        "sota_vit_detector (External pretrained baseline)",
                         "dinov2_vitb14",
                         "dinov2_vits14",
                         "deit_small_patch16_224",
-                        "vit_base_patch16_224",
                         "efficientnet_b0",
                     ],
-                    value="sota_vit_detector (Recommended SOTA)",
+                    value="dinov2_vitb14",
                     interactive=True,
                 )
                 threshold_slider = gr.Slider(
@@ -485,7 +506,7 @@ def build_gradio_app() -> gr.Blocks:
                     maximum=0.95,
                     value=0.50,
                     step=0.05,
-                    label="Fake Detection Threshold P(Fake >= Threshold)",
+                    label="Review threshold",
                     info="Lower values (e.g. 0.25-0.40) increase sensitivity to subtle/compressed deepfakes.",
                 )
                 model_status_text = gr.Textbox(
@@ -494,77 +515,31 @@ def build_gradio_app() -> gr.Blocks:
                     interactive=False,
                 )
 
-        # ── TAB 1: Single Image Inference ─────────────────────────
-        with gr.Tab("🖼️ Image Detection"):
-            with gr.Row():
-                with gr.Column(scale=5):
-                    image_input = gr.Image(
-                        label="Upload Face Image",
-                        type="pil",
-                        sources=["upload", "clipboard", "webcam"],
-                    )
-                    with gr.Row():
-                        image_autocrop_cb = gr.Checkbox(label="Auto-Crop Face (MTCNN)", value=True)
-                        image_margin_slider = gr.Slider(minimum=20, maximum=100, value=70, step=5, label="Head Context Margin (%)")
-                    image_analyze_btn = gr.Button("🔍 Analyze Image", variant="primary", size="lg")
+        # Connect Image Events
+        image_analyze_btn.click(
+            fn=predict_single_image,
+            inputs=[image_input, threshold_slider, image_autocrop_cb, image_margin_slider],
+            outputs=[
+                image_verdict_box,
+                image_label_output,
+                image_crop_output,
+                image_cam_output,
+                image_rollout_output,
+            ],
+        )
 
-                with gr.Column(scale=7):
-                    image_verdict_box = gr.HTML(label="Verdict")
-                    image_label_output = gr.Label(label="Class Probability", num_top_classes=2)
-
-                    with gr.Row():
-                        image_crop_output = gr.Image(label="Processed Face Crop / Frame (224x224)", type="pil")
-                        image_cam_output = gr.Image(label="Grad-CAM Heatmap Overlay", type="pil")
-                        image_rollout_output = gr.Image(label="Attention Rollout (ViT)", type="pil")
-
-            # Connect Image Events
-            image_analyze_btn.click(
-                fn=predict_single_image,
-                inputs=[image_input, threshold_slider, image_autocrop_cb, image_margin_slider],
-                outputs=[
-                    image_verdict_box,
-                    image_label_output,
-                    image_crop_output,
-                    image_cam_output,
-                    image_rollout_output,
-                ],
-            )
-
-        # ── TAB 2: Video Detection ────────────────────────────────
-        with gr.Tab("🎥 Video Detection"):
-            with gr.Row():
-                with gr.Column(scale=5):
-                    video_input = gr.Video(label="Upload Video File (.mp4, .avi, .mov)")
-                    video_frames_slider = gr.Slider(
-                        minimum=8,
-                        maximum=32,
-                        value=16,
-                        step=4,
-                        label="Sampled Frames (Uniform Temporal Grid)",
-                    )
-                    video_analyze_btn = gr.Button("⚡ Analyze Video Frames", variant="primary", size="lg")
-
-                with gr.Column(scale=7):
-                    video_verdict_box = gr.HTML(label="Video Verdict")
-                    video_label_output = gr.Label(label="Aggregated Video Probability", num_top_classes=2)
-                    video_plot_output = gr.Image(label="Per-Frame Probability Trajectory", type="pil")
-
-                    with gr.Row():
-                        video_suspicious_face = gr.Image(label="Highest-Risk Face Crop", type="pil")
-                        video_suspicious_cam = gr.Image(label="Grad-CAM of Anomaly Frame", type="pil")
-
-            # Connect Video Events
-            video_analyze_btn.click(
-                fn=predict_video,
-                inputs=[video_input, video_frames_slider, threshold_slider],
-                outputs=[
-                    video_verdict_box,
-                    video_label_output,
-                    video_plot_output,
-                    video_suspicious_face,
-                    video_suspicious_cam,
-                ],
-            )
+        # Connect Video Events
+        video_analyze_btn.click(
+            fn=predict_video,
+            inputs=[video_input, video_frames_slider, threshold_slider],
+            outputs=[
+                video_verdict_box,
+                video_label_output,
+                video_plot_output,
+                video_suspicious_face,
+                video_suspicious_cam,
+            ],
+        )
 
         # Dynamic Model Switching Event
         def on_model_change(selected_backbone: str) -> str:
@@ -609,8 +584,8 @@ def main() -> None:
         "share": args.share,
     }
     if gradio_major >= 6:
-        theme = gr.themes.Soft(primary_hue="indigo", secondary_hue="slate", neutral_hue="slate")
-        launch_kwargs["theme"] = theme
+        launch_kwargs["theme"] = gr.themes.Base(primary_hue="stone", neutral_hue="stone")
+        launch_kwargs["css"] = REVIEW_CSS
     demo.launch(**launch_kwargs)
 
 

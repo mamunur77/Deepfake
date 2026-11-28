@@ -13,7 +13,7 @@ license: mit
 # Deepfake Detection Web Application (Gradio)
 ## Vision Transformers (ViT, DeiT) & Self-Supervised DINOv2
 
-This application provides real-time deepfake detection across both single images and full video clips, complete with visual explainability via Grad-CAM and Attention Rollout.
+This research prototype estimates whether face images or sampled video frames resemble manipulated examples in its training data. Its output is a model estimate, not proof of authenticity or manipulation. Grad-CAM and attention maps are diagnostic visualizations, not forensic evidence.
 
 ---
 
@@ -21,26 +21,27 @@ This application provides real-time deepfake detection across both single images
 
 1. **🖼️ Image Analysis Tab**:
    - Automatic MTCNN face detection with 20% margin.
-   - Graceful handling when no human face is detected.
-   - Binary Real/Fake classification with confidence percentages.
+   - Explicit no-face response when automatic face cropping is enabled and no face is found.
+   - Binary model score for Real/Fake classes (not a calibrated confidence).
    - Side-by-side visual explanations:
-     - **Grad-CAM**: Highlights regions of highest activation contributing to the fake prediction.
-     - **Attention Rollout**: Traces $[CLS]$-to-patch multi-layer attention flow across transformer blocks.
+     - **Grad-CAM**: Visualizes regions associated with the selected model score.
+     - **Attention Rollout**: Visualizes patch attention flow across transformer blocks.
 
 2. **🎥 Video Analysis Tab**:
    - Uniform sampling of 16 frames across the video duration.
    - Per-frame MTCNN face extraction and model inference.
-   - **Temporal Trajectory Plot**: High-contrast interactive graph showing frame-by-frame fake probabilities against the 0.5 decision boundary.
-   - Aggregated video prediction score and confidence metrics.
+   - Frame-score plot for uniformly sampled frames.
+   - Video estimate uses the mean of detected-face frame scores; the app does not currently run temporal sequence inference.
    - Highest-anomaly frame inspection with Grad-CAM heatmap overlay.
 
 3. **⚙️ Multi-Backbone Comparison**:
    - Dynamically switch between:
-     - `DINOv2-S/14` (Self-supervised, ViT-Small patch 14)
+     - `DINOv2-B/14` (project fine-tuned, ViT-Base patch 14)
+     - `DINOv2-S/14` (project fine-tuned, ViT-Small patch 14)
      - `DeiT-S/16` (Supervised Distilled ViT-Small patch 16)
-     - `ViT-B/16` (Supervised ImageNet-pretrained ViT-Base patch 16)
      - `EfficientNet-B0` (CNN baseline)
-   - Operates on CPU by default with minimal memory footprint (`map_location="cpu"`).
+     - `sota_vit_detector` (external Hugging Face pretrained baseline; not trained by this project)
+   - Defaults to the project fine-tuned DINOv2 ViT-B/14 checkpoint. Other project-trained checkpoints are selected by architecture; the external baseline is labeled separately.
 
 ---
 
