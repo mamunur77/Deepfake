@@ -1,0 +1,11 @@
+experiment:
+  model_id: dima806/deepfake_vs_real_image_detection
+  name: sota_vit_detector
+inference:
+  threshold: 0.5
+model:
+  backbone: hf_vit_base
+  model_path: outputs/sota_vit_detector/model
+  num_classes: 2
+  pretrained: true
+  type: hf_transformers

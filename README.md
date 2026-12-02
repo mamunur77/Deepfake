@@ -89,8 +89,47 @@ source venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 
-# 4. Launch the Gradio Web Application
+# 4. Download SOTA & trained checkpoints (optional: --include-sota downloads Hugging Face ViT)
+python scripts/download_sota_weights.py
+python scripts/download_checkpoints.py
+
+# 5. Launch the Gradio Web Application
 python app/app.py
+```
+
+---
+
+## 🧪 Dataset Setup & Local Training
+
+Anyone cloning this repository can prepare data and train or evaluate models locally:
+
+### 1. Prepare a Dataset
+* **Quick Demo / Pipeline Test (no Kaggle account needed):**
+  ```bash
+  python scripts/setup_dataset.py --mode demo
+  ```
+* **Full Public Datasets (Kaggle):**
+  ```bash
+  # AI Faces (xhlulu/140k-real-and-fake-faces)
+  python scripts/setup_dataset.py --mode kaggle --dataset ai-faces
+
+  # Celeb-DF v2 (reubensuju/celeb-df-v2)
+  python scripts/setup_dataset.py --mode kaggle --dataset celeb-df
+  ```
+
+### 2. Train Locally
+```bash
+# Quick local debug run (CPU/GPU)
+python scripts/train.py --config configs/dinov2_frozen.yaml --debug
+
+# Full training run
+python scripts/train.py --config configs/dinov2_partial.yaml
+```
+
+### 3. Evaluate & Compare Checkpoints
+```bash
+python scripts/evaluate.py --checkpoint outputs/dinov2_partial/best_model.pt
+python scripts/compare_runs.py
 ```
 
 ---

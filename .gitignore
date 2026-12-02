@@ -1,12 +1,19 @@
 # ── Project-specific ignores ─────────────────────────────────────
 /data/
-/outputs/
+/outputs/**/*.pt
+/outputs/**/*.pth
+/outputs/**/*.safetensors
+/outputs/**/*.bin
+/outputs/**/*.tfevents*
+/outputs/**/model/
+/outputs/celebdf_backup/
 deepfake_ai_faces/
 *.zip
 
 # ── Python ───────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
+*$py.class
 *.egg-info/
 dist/
 build/
@@ -39,4 +46,5 @@ Thumbs.db
 *.log
 *.pt
 *.pth
+*.safetensors
 wandb/

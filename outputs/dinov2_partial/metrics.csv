@@ -1,0 +1,2 @@
+experiment,backbone,dataset,frame_acc,frame_auc,frame_f1,frame_prec,frame_rec,video_acc,video_auc,video_f1
+dinov2_partial,dinov2_vitb14,in_domain,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0

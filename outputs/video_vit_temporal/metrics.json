@@ -1,0 +1,32 @@
+{
+  "experiment_name": "video_vit_temporal",
+  "backbone": "vit_base_patch16_224",
+  "mode": "end_to_end",
+  "checkpoint": "E:\\PROJECTS\\Deepfake\\deepfake-vit\\outputs\\video_vit_temporal\\best_model.pt",
+  "test_dataset": "in_domain",
+  "test_csv": "E:\\PROJECTS\\Deepfake\\deepfake-vit\\data\\splits\\val.csv",
+  "frame_metrics": {
+    "accuracy": 0.0,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "auc": 0.5,
+    "tn": 0,
+    "fp": 0,
+    "fn": 1,
+    "tp": 0,
+    "samples": 1
+  },
+  "video_metrics": {
+    "accuracy": 0.0,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "auc": 0.5,
+    "tn": 0,
+    "fp": 0,
+    "fn": 1,
+    "tp": 0,
+    "samples": 1
+  }
+}

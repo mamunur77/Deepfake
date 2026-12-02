@@ -1,0 +1,2 @@
+experiment,backbone,dataset,frame_acc,frame_auc,frame_f1,frame_prec,frame_rec,video_acc,video_auc,video_f1
+efficientnet_b0,efficientnet_b0,in_domain,0.9275,0.981899,0.9270256668344238,0.9331306990881459,0.921,0.9275,0.981899,0.9270256668344238

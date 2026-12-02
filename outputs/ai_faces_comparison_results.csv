@@ -1,0 +1,3 @@
+Experiment,Backbone,Mode,Test Dataset,Frame Acc (%),Frame AUC,Frame F1,Frame Prec,Frame Rec,Video Acc (%),Video AUC,Video F1,Video Prec,Video Rec,Run Directory
+dinov2_partial,dinov2_vitb14,partial,in_domain,100.0,1.0,1.0,1.0,1.0,100.0,1.0,1.0,1.0,1.0,outputs/dinov2_partial
+efficientnet_b0,efficientnet_b0,finetune,in_domain,92.75,0.9819,0.927,0.9331,0.921,92.75,0.9819,0.927,0.9331,0.921,outputs/efficientnet_b0

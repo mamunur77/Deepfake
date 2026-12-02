@@ -1,0 +1,32 @@
+{
+  "experiment_name": "dinov2_partial",
+  "backbone": "dinov2_vitb14",
+  "mode": "partial",
+  "checkpoint": "/kaggle/working/deepfake-vit/outputs/dinov2_partial/best_model.pt",
+  "test_dataset": "in_domain",
+  "test_csv": "/kaggle/working/deepfake-vit/data/splits/test.csv",
+  "frame_metrics": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "auc": 1.0,
+    "tn": 1000,
+    "fp": 0,
+    "fn": 0,
+    "tp": 1000,
+    "samples": 2000
+  },
+  "video_metrics": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "auc": 1.0,
+    "tn": 1000,
+    "fp": 0,
+    "fn": 0,
+    "tp": 1000,
+    "samples": 2000
+  }
+}

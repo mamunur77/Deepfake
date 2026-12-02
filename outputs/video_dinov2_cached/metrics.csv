@@ -1,0 +1,2 @@
+experiment,backbone,dataset,frame_acc,frame_auc,frame_f1,frame_prec,frame_rec,video_acc,video_auc,video_f1
+video_dinov2_cached,dinov2_vits14,in_domain,0.9,0.9519794721407625,0.88,0.873015873015873,0.8870967741935484,0.9,0.9519794721407625,0.88

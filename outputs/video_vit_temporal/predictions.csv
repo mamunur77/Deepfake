@@ -1,0 +1,2 @@
+frame_path,video_id,label,label_name,probability,prediction
+E:\PROJECTS\Deepfake\deepfake-vit\data\processed\fake\face_test_fake\frame_0000.jpg,face_test_fake,1,fake,0.0615108385682106,0

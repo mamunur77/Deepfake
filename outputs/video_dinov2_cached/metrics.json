@@ -1,0 +1,32 @@
+{
+  "experiment_name": "video_dinov2_cached",
+  "backbone": "dinov2_vits14",
+  "mode": "cached_embedding",
+  "checkpoint": "/kaggle/working/deepfake-vit/outputs/video_dinov2_cached/best_model.pt",
+  "test_dataset": "in_domain",
+  "test_csv": "/kaggle/working/deepfake-vit/data/embeddings/dinov2_vits14/test.csv",
+  "frame_metrics": {
+    "accuracy": 0.9,
+    "precision": 0.873015873015873,
+    "recall": 0.8870967741935484,
+    "f1": 0.88,
+    "auc": 0.9519794721407625,
+    "tn": 80,
+    "fp": 8,
+    "fn": 7,
+    "tp": 55,
+    "samples": 150
+  },
+  "video_metrics": {
+    "accuracy": 0.9,
+    "precision": 0.873015873015873,
+    "recall": 0.8870967741935484,
+    "f1": 0.88,
+    "auc": 0.9519794721407625,
+    "tn": 80,
+    "fp": 8,
+    "fn": 7,
+    "tp": 55,
+    "samples": 150
+  }
+}

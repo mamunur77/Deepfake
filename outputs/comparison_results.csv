@@ -1,0 +1,5 @@
+Experiment,Backbone,Mode,Test Dataset,Frame Acc (%),Frame AUC,Frame F1,Frame Prec,Frame Rec,Video Acc (%),Video AUC,Video F1,Video Prec,Video Rec,Run Directory
+dinov2_partial,dinov2_vitb14,partial,in_domain,98.33,0.999,0.9779,0.974,0.9819,100.0,1.0,1.0,1.0,1.0,outputs/dinov2_partial
+efficientnet_b0,efficientnet_b0,finetune,in_domain,91.89,0.9756,0.8946,0.8748,0.9153,94.67,0.9877,0.9344,0.95,0.9194,outputs/efficientnet_b0
+video_dinov2_cached,dinov2_vits14,cached_embedding,in_domain,90.0,0.952,0.88,0.873,0.8871,90.0,0.952,0.88,0.873,0.8871,outputs/video_dinov2_cached
+dinov2_frozen,dinov2_vits14,frozen,in_domain,81.8,0.8597,0.7614,0.751,0.7722,84.67,0.8941,0.813,0.8197,0.8065,outputs/dinov2_frozen
